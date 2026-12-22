@@ -10,6 +10,10 @@
   They pause during imports, import review scans, folder synchronization and Local folder listings.
   Switching libraries stops the previous library’s check.
 
+### A clearer selection in the filmstrip
+- A selected thumbnail in the filmstrip now has a ring set a little apart from the picture, in place of the grey
+  cell behind it. The active photo's ring is the heavier one. The grid, Compare and Survey are unchanged.
+
 ### Raws can start from the camera's sharpening and noise reduction
 - Nikon Z cameras record their Picture Control's sharpening (and, on the Z 8, Z 9 and Z f, its clarity and mid-range
   sharpening) and their noise reduction in every NEF. Turn on Settings → Import → **Use the sharpening and noise
