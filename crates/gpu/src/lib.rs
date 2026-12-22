@@ -152,7 +152,7 @@ pub fn last_fallback() -> Option<String> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Fallback {
     /// The GPU was not tried: it is unavailable, disabled or closing ([`unavailable_reason`]), or
-    /// the request is one only the CPU renders (device proof, HDR range overlay, content-aware Fill).
+    /// the request is one only the CPU renders (device proof, HDR range overlay).
     NotTried,
     /// The render was tried on the GPU and failed, for this reason (the same text
     /// [`last_fallback`] reports). The CPU renders it instead.
@@ -717,18 +717,11 @@ fn uses_device_proof(req: &RenderRequest) -> bool {
     req.proof.is_some_and(|p| lightcraft_pipeline::proof_profile(p.profile).is_some())
 }
 
-/// Whether the settings (as rendered for the request) hold a content-aware Fill spot, which has no
-/// GPU kernel: the CPU renders the photo.
-fn has_fill_spot(rendition: &DevelopSettings) -> bool {
-    rendition.spots.iter().any(|sp| sp.mode == lightcraft_develop::SpotMode::Fill)
-}
-
-/// Whether [`try_render`] would attempt this render on the GPU, for the settings and request as
-/// given: [`handles`] the request and no Fill spot sends the photo to the CPU. It does not look at
-/// whether a device exists ([`available`]) or whether the GPU breaks later.
-pub fn will_try(s: &DevelopSettings, req: &RenderRequest) -> bool {
-    let effective = s.effective();
-    handles(req.depth, uses_device_proof(req), req.overlay) && !has_fill_spot(&lightcraft_pipeline::settings_for(&effective, req))
+/// Whether [`try_render`] would attempt this render on the GPU, for the request as given:
+/// [`handles`] it. It does not look at whether a device exists ([`available`]) or whether the GPU
+/// breaks later.
+pub fn will_try(req: &RenderRequest) -> bool {
+    handles(req.depth, uses_device_proof(req), req.overlay)
 }
 
 /// [`render`], reporting why this render made no GPU image: [`Fallback::NotTried`] when the GPU
@@ -873,10 +866,6 @@ fn run(
             return Err(Fallback::NotTried);
         }
         let s = &*lightcraft_pipeline::settings_for(s, req);
-        // content-aware Fill spots (`spots::fill_box`) have no GPU kernel: the CPU renders the photo
-        if has_fill_spot(s) {
-            return Err(Fallback::NotTried);
-        }
         // in flight until this returns; not tried once the process is ending (issue #620)
         let _work = exit::enter().ok_or(Fallback::NotTried)?;
         let gpu = device().ok_or(Fallback::NotTried)?;

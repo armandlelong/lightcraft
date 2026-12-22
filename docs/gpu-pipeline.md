@@ -271,12 +271,11 @@ walks the drive.
   Source decoding, denoising and AI Defringe stay in parallel across the batch's lanes: a photo takes
   the single render slot only for the develop step, after its source is loaded.
   A batch takes this path only when the GPU will attempt every photo; one with a device-profile
-  soft proof or a Fill spot keeps the whole-photo lanes, so its CPU renders still run side by side.
+  soft proof keeps the whole-photo lanes, so its CPU renders still run side by side.
   If the GPU stops in the middle of a staged batch, the remaining photos no longer wait for the
   render slot: they render on the CPU side by side, still within the memory gate and the encoders.
-- Visualize HDR (it draws the float render over the 8-bit one), soft proofs to an output device's
-  profile (a printer or paper profile), and photos with a content-aware Fill spot (no GPU kernel
-  for it) render on the CPU.
+- Visualize HDR (it draws the float render over the 8-bit one) and soft proofs to an output device's
+  profile (a printer or paper profile) render on the CPU.
 - Anything the GPU path cannot do returns `None` and the CPU renders instead: no adapter (CI
   machines, software-only adapters), `LIGHTCRAFT_GPU=0` or `LIGHTCRAFT_GPU_BACKEND=off` (whole
   process; see [Backends](#backends-environment-variables-and-troubleshooting-issue-136)), the `app.gpu {enabled}`
@@ -316,7 +315,10 @@ walks the drive.
   the Heal tone correction as two device Gaussians, `spot_apply`; Remove's 48 candidate sources are
   scored by `spot_score` and only the scores are read back; layout and candidates from
   `spots::{layout, candidates, ring_dirs, score_radii, rank}`) run on the device in `lin_cpu`'s
-  order. The histogram is counted on the device (`hist`, atomics, the same sampling grid as
+  order. Content-aware Fill in every process version and all spots from V14 onward use the
+  CPU for each spot's rectangle. They read patches from the original image, blend against the
+  current pixels in stroke order and upload the corrected rectangle. The rest of the render
+  stays on the device. The histogram is counted on the device (`hist`, atomics, the same sampling grid as
   `Histogram::of_srgb8`, so it is exact).
 - Soft proofing against an output space (`RenderRequest::proof`, with its destination and display gamut
   warnings) runs in `finish`; a proof against an output-device profile (its 3D table) renders on the CPU.

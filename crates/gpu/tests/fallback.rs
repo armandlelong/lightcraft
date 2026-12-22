@@ -124,10 +124,10 @@ fn failed_gpu_renders_fall_back_with_a_reason() {
 
     check_black_output(&info);
 
-    // Content-aware Fill is still CPU-only at export depth.
+    // Content-aware Fill renders on the GPU at export depth too (its boxes are patched on the CPU).
     s.spots.push(Spot { mode: SpotMode::Fill, points: vec![Point::new(0.5, 0.5)], ..Default::default() });
     let deep = RenderRequest { depth: OutputDepth::U16, ..req };
-    assert_eq!(lightcraft_gpu::try_render(&src, &info, &s, &deep, None).err(), Some(Fallback::NotTried));
+    assert!(lightcraft_gpu::try_render(&src, &info, &s, &deep, None).is_ok());
 }
 
 fn check_deep_failures(src: &Arc<Rgb32f>, info: &SourceInfo, s: &DevelopSettings, req: &RenderRequest) {
