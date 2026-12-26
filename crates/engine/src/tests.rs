@@ -1487,7 +1487,32 @@ fn upright_and_guides_commands() {
 
 #[test]
 fn changing_upright_mode_or_adding_guides_resets_tilt_in_one_undo_step() {
-    let mut s = demo();
+    let (w, h) = (900usize, 600usize);
+    let t = 4f32.to_radians().tan();
+    let tilted = std::sync::Arc::new(lightcraft_raster::Rgb32f::from_fn(w, h, |x, y| {
+        let yh = h as f32 / 2.0 + (x as f32 - w as f32 / 2.0) * t;
+        if (y as f32) < yh {
+            [0.6, 0.7, 0.9]
+        } else if (((y as f32 - yh) / 30.0) as i32) % 2 == 0 {
+            [0.05, 0.1, 0.2]
+        } else {
+            [0.1, 0.2, 0.3]
+        }
+    }));
+    let mut s = Session::new();
+    let id = s.catalog.alloc_photo_id();
+    let p = lightcraft_catalog::Photo::new(
+        id,
+        lightcraft_catalog::Source::File { path: "tilted.png".into() },
+        "tilted.png",
+        "PNG",
+        w as u32,
+        h as u32,
+        "2026-01-01T00:00:00",
+    );
+    s.catalog.apply(lightcraft_catalog::Op::AddPhoto { photo: Box::new(p) }).unwrap();
+    s.media.insert(id, crate::media::SourceLevel::Preview, tilted);
+    s.execute("library.select", &json!({"ids": [id.0], "active": id.0})).unwrap();
     let seed = |s: &mut Session| {
         s.execute("crop.straighten", &json!({"angle": -4.5})).unwrap();
         s.execute("develop.set", &json!({"values": {"geometry.vertical": 12.0, "geometry.horizontal": -8.0, "geometry.rotate": 6.0}})).unwrap();
@@ -1540,17 +1565,11 @@ fn changing_upright_mode_or_adding_guides_resets_tilt_in_one_undo_step() {
 
 #[test]
 fn no_usable_upright_correction_preserves_manual_edits() {
-    let dir = TestDir::new("upright-flat");
-    let path = dir.join("flat.png");
-    let img = lightcraft_raster::Rgba8 { width: 64, height: 48, data: vec![[128, 128, 128, 255]; 64 * 48] };
-    let bytes = lightcraft_codecs::encode_png(&lightcraft_codecs::EncodeImage::rgba8(&img), &lightcraft_codecs::EncodeMeta::default()).unwrap();
-    std::fs::write(&path, bytes).unwrap();
-
     let mut s = Session::new();
     let id = s.catalog.alloc_photo_id();
     let p = lightcraft_catalog::Photo::new(
         id,
-        lightcraft_catalog::Source::File { path: path.to_string_lossy().into_owned() },
+        lightcraft_catalog::Source::File { path: "flat.png".into() },
         "flat.png",
         "PNG",
         64,
@@ -1558,6 +1577,7 @@ fn no_usable_upright_correction_preserves_manual_edits() {
         "2026-01-01T00:00:00",
     );
     s.catalog.apply(lightcraft_catalog::Op::AddPhoto { photo: Box::new(p) }).unwrap();
+    s.media.insert(id, crate::media::SourceLevel::Preview, std::sync::Arc::new(lightcraft_raster::Rgb32f::filled(64, 48, [0.5; 3])));
     s.execute("library.select", &json!({"ids": [id.0], "active": id.0})).unwrap();
     s.execute("crop.straighten", &json!({"angle": -4.5})).unwrap();
     s.execute("develop.set", &json!({"values": {"geometry.vertical": 12.0, "geometry.horizontal": -8.0, "geometry.rotate": 6.0}})).unwrap();
