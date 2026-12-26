@@ -868,10 +868,9 @@ fn existing_paths(s: &Session, items: &[PreparedItem]) -> HashMap<PathBuf, (Phot
             }
             if let Source::File { path } = &photo.source
                 && import_path_key(path) == key
+                && !matches!(found, Some((_, false)))
             {
-                if !matches!(found, Some((_, false))) {
-                    found = Some((photo.id, photo.local));
-                }
+                found = Some((photo.id, photo.local));
             }
         }
         if let Some(entry) = found {
