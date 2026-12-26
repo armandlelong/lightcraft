@@ -1306,7 +1306,7 @@ fn browsing_a_new_file_during_synchronize_promotes_it() {
     let choice = crate::sync::SyncChoice { import_new: true, relink_moved: false, remove_missing: false, read_metadata: false };
     let (steps, mut commit) = readied(&mut s, &dir, choice);
     s.execute("library.browse", &json!({"path": dir.path("trip")})).unwrap();
-    let browsed = s.catalog.photos().find(|p| p.library_file() == Some(c_path.as_str())).unwrap();
+    let browsed = s.catalog.photos().find(|p| matches!(&p.source, lightcraft_catalog::Source::File { path } if path == &c_path)).unwrap();
     assert!(browsed.local, "browse created a Local record before commit");
     let browsed_id = browsed.id;
     for step in steps {
