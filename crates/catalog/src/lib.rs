@@ -28,6 +28,7 @@ pub mod lock;
 mod log_writer;
 pub mod model;
 pub mod opened_folder;
+mod photo_map;
 pub mod query;
 pub mod reads;
 pub mod rules;
@@ -35,6 +36,7 @@ pub mod safe_file;
 pub mod shared;
 pub mod stacks;
 pub mod store;
+mod stored;
 pub mod tally;
 
 use std::collections::BTreeMap;
@@ -129,6 +131,7 @@ pub enum Op {
     },
     SetDevelop {
         id: PhotoId,
+        #[serde(deserialize_with = "stored::read_settings")]
         settings: Arc<DevelopSettings>,
         label: String,
         edited: Option<String>,
@@ -338,7 +341,8 @@ pub enum Op {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Catalog {
-    photos: BTreeMap<PhotoId, Arc<Photo>>,
+    /// Shared by copies of the catalog until either changes ([`photo_map`]).
+    photos: photo_map::PhotoMap,
     albums: BTreeMap<AlbumId, Album>,
     next_photo: u64,
     next_album: u64,
@@ -606,9 +610,7 @@ impl Catalog {
     /// The photos after `after` (all of them for `None`), in id order: what a walk over the library in steps
     /// picks up where it stopped, without a pass over the ones it has been through.
     pub fn photos_after(&self, after: Option<PhotoId>) -> impl Iterator<Item = &Arc<Photo>> {
-        use std::ops::Bound::{Excluded, Unbounded};
-        let start = after.map_or(Unbounded, Excluded);
-        self.photos.range((start, Unbounded)).map(|(_, p)| p)
+        self.photos.after(after)
     }
     pub fn len(&self) -> usize {
         self.photos.len()
@@ -1761,11 +1763,8 @@ impl Catalog {
             valid.extend(walked);
         }
         let past = |last: Option<u64>| last.map_or(1, |v| v.saturating_add(1));
-        let (photo, album, stack) = (
-            past(self.photos.keys().last().map(|k| k.0)),
-            past(self.albums.keys().last().map(|k| k.0)),
-            past(self.stacks.keys().last().map(|k| k.0)),
-        );
+        let (photo, album, stack) =
+            (past(self.photos.last_id().map(|k| k.0)), past(self.albums.keys().last().map(|k| k.0)), past(self.stacks.keys().last().map(|k| k.0)));
         if self.next_photo < photo || self.next_album < album || self.next_stack < stack {
             changed.push("id counters behind the ids in use: moved past them".into());
             self.next_photo = self.next_photo.max(photo);
@@ -1856,7 +1855,7 @@ impl Catalog {
 
 /// Surviving virtual copies whose `copy_of` target satisfies `is_missing`, grouped by that target
 /// and sorted oldest-first (preferring live copies over ones in Recently Deleted).
-fn orphaned_copies(photos: &BTreeMap<PhotoId, Arc<Photo>>, is_missing: impl Fn(PhotoId) -> bool) -> BTreeMap<PhotoId, Vec<PhotoId>> {
+fn orphaned_copies(photos: &photo_map::PhotoMap, is_missing: impl Fn(PhotoId) -> bool) -> BTreeMap<PhotoId, Vec<PhotoId>> {
     let mut by_orig: BTreeMap<PhotoId, Vec<(bool, PhotoId)>> = BTreeMap::new();
     for p in photos.values() {
         if let Some(orig) = p.copy_of
@@ -2081,6 +2080,8 @@ mod tests_scale;
 mod tests_search_text;
 #[cfg(test)]
 mod tests_shared;
+#[cfg(test)]
+mod tests_stored;
 #[cfg(test)]
 mod tests_tally;
 #[cfg(test)]
