@@ -54,7 +54,7 @@ mod library;
 mod lightroom_folder;
 mod lightroom_history;
 mod location;
-mod look_profiles;
+pub(crate) mod look_profiles;
 mod map;
 mod mask_effects;
 mod mask_geometry;
@@ -2087,6 +2087,21 @@ fn auto_bw_mix_separates_colours() {
     assert!(m.iter().all(|v| v.abs() <= 60.0));
     s.execute("edit.undo", &json!({})).unwrap();
     assert_ne!(active_dev(&s).treatment, lightcraft_develop::Treatment::Bw, "one undo step");
+}
+
+#[test]
+fn auto_bw_mix_preserves_builtin_creative_profile_at_non_default_amount() {
+    let mut s = demo();
+    s.execute("develop.autoBwMix", &json!({})).unwrap();
+    let plain_mix = active_dev(&s).bw_mix.bands();
+    s.execute("edit.undo", &json!({})).unwrap();
+
+    s.execute("develop.profile", &json!({"id": "lc.bw.red-filter", "amount": 150})).unwrap();
+    s.execute("develop.autoBwMix", &json!({})).unwrap();
+    let with_profile = active_dev(&s);
+    assert_eq!(with_profile.profile.id, "lc.bw.red-filter");
+    assert_eq!(with_profile.profile.amount, 150.0);
+    assert_eq!(with_profile.bw_mix.bands(), plain_mix, "Auto B&W must not subtract built-in creative profile offsets");
 }
 
 #[test]
