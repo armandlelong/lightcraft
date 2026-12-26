@@ -3532,12 +3532,9 @@ fn a_file_replaced_during_the_lazy_owner_scan_stays_with_its_photo() {
     });
     let work = resolved.work_real(&never, None);
     assert!(replaced.load(Ordering::Relaxed), "hook must fire during the lazy owner scan");
-    let r = s.finish_trash(work, "photo.trashFiles").unwrap();
-    assert_eq!(r["trashed"], 0, "{r}");
-    assert_eq!(r["removed"], 0, "{r}");
-    assert_eq!(r["failed"][0]["id"].as_u64(), Some(ia), "{r}");
-    let why = r["failed"][0]["why"].as_str().unwrap_or("");
-    assert!(why.contains("changed since you were asked"), "{r}");
+    let err = s.finish_trash(work, "photo.trashFiles").unwrap_err().to_string();
+    assert!(err.contains("changed since you were asked"), "{err}");
+    assert!(err.contains("nothing was changed"), "{err}");
     assert!(has(&s, ia), "catalog record must survive");
     assert_eq!(std::fs::read_to_string(&a).unwrap(), "replacement picture");
 }
