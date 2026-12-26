@@ -1060,14 +1060,7 @@ impl Journal {
         // Promote orphaned virtual copies after replay so a replayed AddPhoto restores an
         // original before its copy is detached, and a replayed legacy RemovePhoto still promotes
         // its surviving copies (#6868).
-        let copy_repairs = catalog.repair_orphaned_copies();
-        for r in &copy_repairs {
-            log::warn!("{LOG}: {r}");
-        }
-        if !copy_repairs.is_empty() {
-            report.repaired.extend(copy_repairs);
-            j.snapshot_due = true;
-        }
+        j.repair_orphaned_copies_after_replay(&mut catalog, &mut report);
 
         // An older (or snapshot-less) library is brought to this build's format before anything
         // is appended: a snapshot in this format makes older builds refuse the library instead
@@ -1089,29 +1082,10 @@ impl Journal {
             }
             report.damaged = Some(name);
         } else {
-            if good_end < log.len() {
-                report.torn_bytes = (log.len() - good_end) as u64;
-                log::warn!("catalog log: dropped a torn final record ({} bytes)", report.torn_bytes);
-                j.store.truncate(LOG, good_end as u64).map_err(io)?;
-                j.log_bytes = good_end as u64;
-            } else if needs_newline {
-                j.store.append(LOG, b"\n").map_err(io)?;
-                j.log_bytes = good_end as u64 + 1;
-            } else {
-                j.log_bytes = good_end as u64;
-            }
+            j.reconcile_log_tail(&log, good_end, needs_newline, &mut report)?;
         }
         if report.created {
-            // tiny: written directly, not counted as a compaction
-            let empty = format!("{{\"format\":\"{FORMAT}\",\"version\":{VERSION},\"seq\":0,\"catalog\":{}}}\n", catalog.to_snapshot());
-            match j.store.write_atomic(SNAPSHOT, empty.as_bytes()) {
-                Ok(()) => j.snapshot_bytes = empty.len() as u64,
-                Err(e) => {
-                    log::warn!("catalog: can't write the new library's snapshot: {e}");
-                    // Until its first snapshot is durable, even a new library is log-only.
-                    j.behind = Some(0);
-                }
-            }
+            j.write_initial_snapshot(&catalog);
         } else if let (Some(from), None) = (older, &report.damaged) {
             // The library may go on as it is when it can't be upgraded now (the next open tries
             // again), unless it already contains settings or promotion history an older build would drop.
@@ -1129,6 +1103,45 @@ impl Journal {
         }
         catalog.revision = 0;
         Ok((j, catalog, report))
+    }
+
+    fn repair_orphaned_copies_after_replay(&mut self, catalog: &mut Catalog, report: &mut LoadReport) {
+        let copy_repairs = catalog.repair_orphaned_copies();
+        for r in &copy_repairs {
+            log::warn!("{LOG}: {r}");
+        }
+        if !copy_repairs.is_empty() {
+            report.repaired.extend(copy_repairs);
+            self.snapshot_due = true;
+        }
+    }
+
+    fn reconcile_log_tail(&mut self, log: &[u8], good_end: usize, needs_newline: bool, report: &mut LoadReport) -> Result<()> {
+        if good_end < log.len() {
+            report.torn_bytes = (log.len() - good_end) as u64;
+            log::warn!("catalog log: dropped a torn final record ({} bytes)", report.torn_bytes);
+            self.store.truncate(LOG, good_end as u64).map_err(io)?;
+            self.log_bytes = good_end as u64;
+        } else if needs_newline {
+            self.store.append(LOG, b"\n").map_err(io)?;
+            self.log_bytes = good_end as u64 + 1;
+        } else {
+            self.log_bytes = good_end as u64;
+        }
+        Ok(())
+    }
+
+    fn write_initial_snapshot(&mut self, catalog: &Catalog) {
+        // tiny: written directly, not counted as a compaction
+        let empty = format!("{{\"format\":\"{FORMAT}\",\"version\":{VERSION},\"seq\":0,\"catalog\":{}}}\n", catalog.to_snapshot());
+        match self.store.write_atomic(SNAPSHOT, empty.as_bytes()) {
+            Ok(()) => self.snapshot_bytes = empty.len() as u64,
+            Err(e) => {
+                log::warn!("catalog: can't write the new library's snapshot: {e}");
+                // Until its first snapshot is durable, even a new library is log-only.
+                self.behind = Some(0);
+            }
+        }
     }
 
     /// Bring a library in format `from` to this build's: keep the files it was (`snap` and `log`,
