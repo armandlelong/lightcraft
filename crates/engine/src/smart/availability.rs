@@ -281,7 +281,7 @@ mod tests {
         // Write a higher-priority target proxy and invalidate it without touching the legacy entry.
         std::fs::create_dir_all(target.parent().unwrap()).unwrap();
         std::fs::write(&target, crate::smart::encode(&lightcraft_raster::Rgb32f::filled(16, 16, [0.6; 3]), Some(&facts)).unwrap()).unwrap();
-        availability.invalidate(&[target.clone()]);
+        availability.invalidate(std::slice::from_ref(&target));
         assert_eq!(availability.identity(&dir, &p), None, "unvalidated target must not fall through to cached legacy identity");
 
         let target_id = availability.current_identity(&dir, &p).expect("sync check validates the rebuilt target first");

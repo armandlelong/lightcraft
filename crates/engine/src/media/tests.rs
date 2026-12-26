@@ -1061,7 +1061,7 @@ fn rebuilt_smart_preview_gets_a_new_offline_render_cache_key() {
         let preview = crate::smart::PreviewPath::new(&smart_dir, &p);
         let path = preview.write_path();
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        let facts = lightcraft_pipeline::SourceInfo { raw: true, relative_wb, ..Default::default() };
+        let facts = lightcraft_pipeline::SourceInfo { raw: true, relative_wb, as_shot_temp: 5500.0, as_shot_tint: 0.0, ..Default::default() };
         std::fs::write(path, crate::smart::encode(&Rgb32f::filled(16, 16, [0.2; 3]), Some(&facts)).unwrap()).unwrap();
 
         let job1 = s.thumb_job(p.id, 64).unwrap();
