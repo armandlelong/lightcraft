@@ -1083,28 +1083,29 @@ pub fn commit_batch(
         let item = match item {
             PreparedItem::Ready(r) => match existing_by_path.get(import_path_key(&r.stored).as_ref()).copied() {
                 Some((existing, true)) if !opts.local => {
-                    report.kept.extend(r.raw_left);
-                    note_backup(&mut report, &r.path, &r.stored, r.backup);
-                    let content_dup = r.info.content_hash.as_deref().and_then(|h| batch.owners.get(h)).copied().filter(|&id| id != existing);
+                    let ReadyFile { path, stored, info, raw_left, backup, .. } = *r;
+                    report.kept.extend(raw_left);
+                    note_backup(&mut report, &path, &stored, backup);
+                    let content_dup = info.content_hash.as_deref().and_then(|h| batch.owners.get(h)).copied().filter(|&id| id != existing);
                     if let Some(dup) = content_dup {
                         PreparedItem::Duplicate {
-                            path: r.stored,
+                            path: stored,
                             existing: Some(dup),
                             reason: "content",
-                            hash: r.info.content_hash,
+                            hash: info.content_hash,
                             restore: RestoreTarget::Keep,
                             file: None,
                         }
                     } else {
-                        if let Some(h) = &r.info.content_hash {
+                        if let Some(h) = &info.content_hash {
                             batch.owners.entry(h.clone()).or_insert(existing);
                         }
-                        existing_by_path.insert(import_path_key(&r.stored).into_owned(), (existing, false));
+                        existing_by_path.insert(import_path_key(&stored).into_owned(), (existing, false));
                         let fresh = s
                             .catalog
                             .photo(existing)
-                            .is_some_and(|p| p.local && !p.deleted && p.content_hash != r.info.content_hash)
-                            .then(|| Box::new(r.info));
+                            .is_some_and(|p| p.local && !p.deleted && p.content_hash != info.content_hash)
+                            .then(|| Box::new(info));
                         PreparedItem::Promote(existing, fresh)
                     }
                 }
@@ -1896,6 +1897,7 @@ mod tests {
                 input_hash: None,
                 generated_dng: false,
                 raw_left: None,
+                not_converted: None,
                 copy: None,
                 sidecar: None,
                 placed: None,
